@@ -1,0 +1,34 @@
+{
+  "epic": [
+    {"filename": "epic_01.mp3", "title": "Inspiring Cinematic", "artist": "Kevin MacLeod"},
+    {"filename": "epic_02.mp3", "title": "Powerful Beats", "artist": "Aakash Gandhi"}
+  ],
+  "mysterious": [
+    {"filename": "mysterious_01.mp3", "title": "Mysterious Ambient", "artist": "Kevin MacLeod"},
+    {"filename": "mysterious_02.mp3", "title": "Dark Suspense", "artist": "Aakash Gandhi"}
+  ],
+  "upbeat": [
+    {"filename": "upbeat_01.mp3", "title": "Happy Upbeat", "artist": "Kevin MacLeod"},
+    {"filename": "upbeat_02.mp3", "title": "Fun Energy", "artist": "Aakash Gandhi"}
+  ],
+  "dark": [
+    {"filename": "dark_01.mp3", "title": "Dark Cinematic", "artist": "Kevin MacLeod"},
+    {"filename": "dark_02.mp3", "title": "Ominous Tone", "artist": "Aakash Gandhi"}
+  ],
+  "emotional": [
+    {"filename": "emotional_01.mp3", "title": "Emotional Piano", "artist": "Kevin MacLeod"},
+    {"filename": "emotional_02.mp3", "title": "Heartfelt Strings", "artist": "Aakash Gandhi"}
+  ],
+  "tense": [
+    {"filename": "tense_01.mp3", "title": "Tension Builder", "artist": "Kevin MacLeod"},
+    {"filename": "tense_02.mp3", "title": "Suspenseful Score", "artist": "Aakash Gandhi"}
+  ],
+  "dreamy": [
+    {"filename": "dreamy_01.mp3", "title": "Dreamy Ambient", "artist": "Kevin MacLeod"},
+    {"filename": "dreamy_02.mp3", "title": "Ethereal Soundscape", "artist": "Aakash Gandhi"}
+  ],
+  "sci-fi": [
+    {"filename": "scifi_01.mp3", "title": "Sci-Fi Pulse", "artist": "Kevin MacLeod"},
+    {"filename": "scifi_02.mp3", "title": "Futuristic Beat", "artist": "Aakash Gandhi"}
+  ]
+}

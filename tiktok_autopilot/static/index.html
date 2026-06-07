@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AUTOPILOT — TikTok Generator</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+
+<!-- TOP BAR -->
+<header class="topbar">
+  <div class="topbar-logo">
+    AUTOPILOT
+    <span>TikTok Video Generator</span>
+  </div>
+  <div class="status-pill">
+    <div class="status-dot idle" id="status-dot"></div>
+    <span id="status-label">IDLE</span>
+  </div>
+</header>
+
+<!-- MAIN PANELS -->
+<div class="main">
+
+  <!-- LEFT: Generate -->
+  <aside class="panel-left">
+
+    <div>
+      <div class="section-label">Topic</div>
+      <textarea id="topic-input" placeholder="Enter a topic..." rows="3"></textarea>
+      <div class="topic-chips">
+        <div class="chip" onclick="setTopic('Space black holes')">Space black holes</div>
+        <div class="chip" onclick="setTopic('Keto cutting science')">Keto cutting science</div>
+        <div class="chip" onclick="setTopic('Unsolved crimes')">Unsolved crimes</div>
+        <div class="chip" onclick="setTopic('Deep ocean creatures')">Deep ocean creatures</div>
+        <div class="chip" onclick="setTopic('Ancient lost civilizations')">Ancient lost civilizations</div>
+        <div class="chip" onclick="setTopic('AI taking over jobs')">AI taking over jobs</div>
+      </div>
+    </div>
+
+    <button class="btn-generate" id="btn-generate" onclick="startGenerate()">GENERATE</button>
+
+    <div>
+      <div class="section-label">Pipeline</div>
+      <div class="progress-tracker" id="progress-tracker">
+        <div class="progress-step" id="step-script">
+          <div class="step-icon" id="icon-script">·</div>
+          Script Generation
+        </div>
+        <div class="progress-step" id="step-voiceover">
+          <div class="step-icon" id="icon-voiceover">·</div>
+          Voiceover (ElevenLabs)
+        </div>
+        <div class="progress-step" id="step-footage">
+          <div class="step-icon" id="icon-footage">·</div>
+          Footage (Pexels)
+        </div>
+        <div class="progress-step" id="step-music">
+          <div class="step-icon" id="icon-music">·</div>
+          Music Selection
+        </div>
+        <div class="progress-step" id="step-captions">
+          <div class="step-icon" id="icon-captions">·</div>
+          Caption Generation
+        </div>
+        <div class="progress-step" id="step-assembly">
+          <div class="step-icon" id="icon-assembly">·</div>
+          FFmpeg Assembly
+        </div>
+      </div>
+    </div>
+
+    <div class="error-box" id="error-box"></div>
+
+  </aside>
+
+  <!-- RIGHT: Preview -->
+  <section class="panel-right">
+
+    <div class="empty-state" id="empty-state">
+      <div class="empty-state-icon">◈</div>
+      <p>No video loaded — enter a topic and generate</p>
+    </div>
+
+    <div class="preview-container" id="preview-container">
+
+      <div>
+        <div class="section-label">Preview</div>
+        <div class="phone-frame">
+          <video id="preview-video" controls loop playsinline></video>
+        </div>
+      </div>
+
+      <div class="metadata-block">
+        <div class="meta-field">
+          <label>Title</label>
+          <input type="text" id="meta-title" />
+        </div>
+        <div class="meta-field">
+          <label>Description</label>
+          <textarea id="meta-description" rows="3"></textarea>
+        </div>
+        <div class="meta-field">
+          <label>Hashtags</label>
+          <input type="text" id="meta-hashtags" />
+        </div>
+      </div>
+
+      <div class="action-buttons">
+        <button class="btn-approve" onclick="approveJob()">✓ APPROVE</button>
+        <button class="btn-reject" onclick="rejectJob()">✗ REJECT</button>
+      </div>
+
+    </div>
+
+  </section>
+
+</div>
+
+<!-- JOB HISTORY -->
+<section class="history-section">
+  <div class="section-label">Job History</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Topic</th>
+        <th>Created</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="jobs-tbody">
+      <tr><td colspan="4" class="no-jobs">No jobs yet.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let currentJobId = null;
+let pollInterval = null;
+
+// ── Topic chips ────────────────────────────────────────────────────────────
+function setTopic(text) {
+  document.getElementById('topic-input').value = text;
+}
+
+// ── Generate ───────────────────────────────────────────────────────────────
+async function startGenerate() {
+  const topic = document.getElementById('topic-input').value.trim();
+  if (!topic) return;
+
+  setStatus('running', 'GENERATING');
+  document.getElementById('btn-generate').disabled = true;
+  document.getElementById('error-box').style.display = 'none';
+  resetSteps();
+  showEmpty();
+
+  const res = await fetch('/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ topic }),
+  });
+
+  if (!res.ok) {
+    const err = await res.json();
+    showError(err.detail || 'Failed to start generation');
+    resetUI();
+    return;
+  }
+
+  const { job_id } = await res.json();
+  currentJobId = job_id;
+
+  pollInterval = setInterval(() => pollStatus(job_id), 2000);
+}
+
+// ── Status polling ─────────────────────────────────────────────────────────
+const STAGE_MAP = {
+  queued: null,
+  script: 'script',
+  script_done: 'script',
+  voiceover: 'voiceover',
+  voiceover_done: 'voiceover',
+  footage: 'footage',
+  footage_done: 'footage',
+  music: 'music',
+  music_done: 'music',
+  captions: 'captions',
+  captions_done: 'captions',
+  assembly: 'assembly',
+  assembly_done: 'assembly',
+  done: 'assembly',
+  error: null,
+};
+
+const DONE_STAGES = new Set(['script_done','voiceover_done','footage_done','music_done','captions_done','done']);
+
+async function pollStatus(job_id) {
+  try {
+    const res = await fetch(`/status/${job_id}`);
+    if (!res.ok) return;
+    const job = await res.json();
+
+    updateSteps(job.stage, job.status);
+
+    if (job.status === 'ready') {
+      clearInterval(pollInterval);
+      pollInterval = null;
+      setStatus('ready', 'READY FOR REVIEW');
+      loadPreview(job);
+      loadJobs();
+      document.getElementById('btn-generate').disabled = false;
+    } else if (job.status === 'failed') {
+      clearInterval(pollInterval);
+      pollInterval = null;
+      showError(job.error || 'Pipeline failed');
+      resetUI();
+      loadJobs();
+    }
+  } catch (e) {
+    // network blip — keep polling
+  }
+}
+
+function updateSteps(stage, status) {
+  const stepOrder = ['script', 'voiceover', 'footage', 'music', 'captions', 'assembly'];
+  const currentStep = STAGE_MAP[stage] || null;
+  const currentIdx = stepOrder.indexOf(currentStep);
+
+  stepOrder.forEach((step, idx) => {
+    const el = document.getElementById(`step-${step}`);
+    const icon = document.getElementById(`icon-${step}`);
+    el.className = 'progress-step';
+    icon.textContent = '·';
+
+    if (idx < currentIdx || (status === 'ready' || status === 'done')) {
+      el.classList.add('done');
+      icon.textContent = '✓';
+    } else if (idx === currentIdx && status !== 'failed') {
+      el.classList.add('active');
+      icon.textContent = '▶';
+    }
+  });
+}
+
+// ── Preview ────────────────────────────────────────────────────────────────
+function loadPreview(job) {
+  document.getElementById('empty-state').style.display = 'none';
+  const pc = document.getElementById('preview-container');
+  pc.style.display = 'flex';
+
+  const vid = document.getElementById('preview-video');
+  vid.src = `/preview/${job.id}?t=${Date.now()}`;
+  vid.load();
+  vid.play().catch(() => {});
+
+  const sd = job.script_data || {};
+  document.getElementById('meta-title').value = sd.title || '';
+  document.getElementById('meta-description').value = sd.description || '';
+  document.getElementById('meta-hashtags').value = (sd.hashtags || []).join(' ');
+}
+
+function showEmpty() {
+  document.getElementById('empty-state').style.display = 'flex';
+  document.getElementById('preview-container').style.display = 'none';
+}
+
+// ── Approve / Reject ───────────────────────────────────────────────────────
+async function approveJob() {
+  if (!currentJobId) return;
+  const res = await fetch(`/approve/${currentJobId}`, { method: 'POST' });
+  if (res.ok) {
+    setStatus('idle', 'APPROVED');
+    showEmpty();
+    currentJobId = null;
+    loadJobs();
+    document.getElementById('btn-generate').disabled = false;
+  }
+}
+
+async function rejectJob() {
+  if (!currentJobId) return;
+  const res = await fetch(`/reject/${currentJobId}`, { method: 'POST' });
+  if (res.ok) {
+    setStatus('idle', 'IDLE');
+    showEmpty();
+    currentJobId = null;
+    loadJobs();
+    document.getElementById('btn-generate').disabled = false;
+  }
+}
+
+// ── Job history ────────────────────────────────────────────────────────────
+async function loadJobs() {
+  const res = await fetch('/jobs');
+  if (!res.ok) return;
+  const jobs = await res.json();
+  renderJobs(jobs);
+}
+
+function renderJobs(jobs) {
+  const tbody = document.getElementById('jobs-tbody');
+  if (!jobs.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="no-jobs">No jobs yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = jobs.map(job => {
+    const created = new Date(job.created_at + 'Z').toLocaleString();
+    const badge = `<span class="badge badge-${job.status}">${job.status}</span>`;
+    let actions = '';
+    if (job.status === 'ready') {
+      actions = `<button class="action-link" onclick="reviewJob('${job.id}')">Review</button>`;
+    } else if (job.status === 'approved' && job.output_path) {
+      actions = `<span style="color:var(--text-dim);font-family:var(--font-mono);font-size:11px;">${job.output_path}</span>`;
+    }
+    return `<tr>
+      <td>${escHtml(job.topic)}</td>
+      <td style="color:var(--text-dim)">${created}</td>
+      <td>${badge}</td>
+      <td>${actions}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function reviewJob(job_id) {
+  const res = await fetch(`/status/${job_id}`);
+  if (!res.ok) return;
+  const job = await res.json();
+  currentJobId = job_id;
+  setStatus('ready', 'READY FOR REVIEW');
+  loadPreview(job);
+  updateSteps('done', 'ready');
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function setStatus(state, label) {
+  const dot = document.getElementById('status-dot');
+  const lbl = document.getElementById('status-label');
+  dot.className = `status-dot ${state}`;
+  lbl.textContent = label;
+}
+
+function showError(msg) {
+  const box = document.getElementById('error-box');
+  box.textContent = msg;
+  box.style.display = 'block';
+}
+
+function resetSteps() {
+  ['script','voiceover','footage','music','captions','assembly'].forEach(s => {
+    document.getElementById(`step-${s}`).className = 'progress-step';
+    document.getElementById(`icon-${s}`).textContent = '·';
+  });
+}
+
+function resetUI() {
+  setStatus('idle', 'IDLE');
+  document.getElementById('btn-generate').disabled = false;
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadJobs();
+setInterval(loadJobs, 15000);
+</script>
+
+</body>
+</html>
